@@ -5,7 +5,7 @@
 <h1 align="center">Sam — Your English Friend</h1>
 
 <p align="center">
-  A 60-day English speaking course — streaks, levels, and spaced repetition —<br>
+  A 60-day English speaking course — streaks, levels, spaced repetition —<br>
   hidden inside a daily chat with a friend. Shipped as a ChatGPT Custom GPT. No code, no server.
 </p>
 
@@ -23,92 +23,137 @@
 
 ---
 
-## The problem
+I'm an AI-native PM. I build these to think in public about **AI product design and evaluation** —
+how you turn a fuzzy learner problem into a system with clear behavior, and how you'd *prove* it works.
+This one is a full product built on nothing but a prompt, a small retrieval corpus, and an
+externalized-memory trick. Here's how I reasoned through it.
 
-The learner is specific: an adult who can **read** English but **freezes when speaking**.
-That's a confidence-and-fluency problem, not a vocabulary one — which flips the design.
-A tool that corrects every mistake makes the freeze *worse*. What moves this learner is
-low-fear talking time plus a few corrections they can actually absorb.
+## Who it's for (and what I optimized for)
 
-## What the market does — and gets wrong
+| | |
+|---|---|
+| **Target user** | An adult who can *read* English but *freezes when speaking* — the school-English learner who understands more than they can produce. |
+| **Core insight** | This is a **confidence + fluency** problem, not a vocabulary one. That single reframe drives every decision below. |
+| **North-star metric** | **Words spoken per session** (talk-time), not accuracy. Optimizing accuracy makes an anxious learner talk *less*. |
+| **Guardrail metric** | **False-correction rate** — how often the tutor "corrects" something the learner actually said right. Left unchecked, this is what kills trust in every AI speaking app. |
+| **Non-goals** | Not a grammar checker. Not pronunciation scoring. Not a reading tutor. Not a thin chatbot wrapper. |
 
-I studied the leaders before designing anything:
+## What I studied first
 
-| App | Pattern worth stealing |
-|-----|------------------------|
+Before writing a line of prompt, I mapped how the category leaders teach speaking:
+
+| App | Pattern I borrowed |
+|-----|--------------------|
 | **Speak** | Phrase-first curriculum; **removes learner choice** to cut decision fatigue |
 | **Duolingo Max** | Guided practice for beginners → open conversation later |
 | **Duolingo** | Streaks + XP (a 7-day streak → **3.6× retention**); the XP target ends the session |
 | **ELSA** | Phoneme-level pronunciation scoring |
 
-Every critique names the same failures: AI **mishears accented speech** and gives
-*confidently wrong* corrections; feedback is surface-level with no explanation; topics
-repeat until learners quit around week 3; it all feels mechanical.
+Then the failure modes every teardown repeats: AI **mishears accented speech** and returns
+*confidently wrong* corrections; feedback is surface-level with no explanation; topics repeat until
+learners quit around week 3; the whole thing feels mechanical. My design is mostly a reaction to
+that list — **lean into what an LLM friend does best (remember your life, talk like a person) and
+refuse to fake the one thing it can't do: hear you.**
 
-> **The bet:** lean into what an LLM friend does best — *remember your life, talk like a
-> person* — and refuse to fake the one thing it can't do: hear you.
+## The design bets
 
-## Design decisions that matter
+- **Friend outside, curriculum inside.** A warm 10-minute chat on the surface; a 5-phase, 100-point
+  session engine underneath that the learner never sees named. Gamification that doesn't *feel* like
+  gamification.
+- **Two correction regimes** — the decision I'd defend hardest. Repeat-after-me drills correct
+  *instantly*; free conversation is *never* interrupted (errors surface as a max-3 recap at the end).
+  Interrupting a learner mid-thought is the exact thing that causes the freeze, so timing of feedback
+  matters more than the feedback itself.
+- **Never comment on pronunciation.** The tutor receives a transcript, not audio — so any
+  pronunciation note is hallucinated. I made this a hard rule and turned the industry's worst failure
+  mode into a trust advantage.
+- **Each level changes the *mechanic*, not the topics** — echo drill → upgrade-your-own-words → the
+  tutor interrupts you → talk *around* a word you don't know. That last skill is the real endpoint:
+  continuing when you're stuck is what separates speaking from studying.
 
-- **Friend outside, curriculum inside.** A warm 10-minute chat on the surface; a 5-phase,
-  100-point session engine underneath. The machinery is never named aloud.
-- **Two correction regimes.** Repeat-after-me drills correct *instantly*; free conversation
-  is *never* interrupted — errors surface as a max-3 recap at the end. Interrupting a
-  learner mid-thought is exactly what causes the freeze.
-- **Never comments on pronunciation.** A GPT gets a transcript, not audio — so it compares
-  *words, not sounds*, and when a mismatch looks like a mis-hearing it asks instead of
-  correcting. This turns the industry's worst failure mode into a trust advantage.
-- **Each level changes the mechanic, not the topics** — echo drill → upgrade-your-words →
-  Sam interrupts you → talk *around* a word you don't know. That last skill is the real
-  goal: continuing when you're stuck is what separates speaking from studying.
-- **Retention without notifications.** A GPT can't push reminders, so every session ends on
-  an **open loop** ("tomorrow, tell me how the meeting went") — plus a weekly streak-freeze,
-  a 2-minute escape hatch, and a hard ban on guilt.
-
-## How it works
+## How it works (the AI-systems view)
 
 ```
-Learner pastes Progress Card ─► Sam reads day / level / mistakes / personal facts
+Learner pastes Progress Card ─► reads day / level / recurring mistakes / personal facts
       (or says "hi")                          │
                                               ▼
-                        pulls the day's lesson  ─►  runs the 5-phase session
+                     retrieves the day's lesson  ─►  runs the 5-phase session
                                               │
                                               ▼
                                 emits an updated Progress Card
 ```
 
-Three artifacts, zero backend:
+Two patterns I leaned on deliberately:
 
-- **`gpt/instructions.txt`** — the system prompt (persona, rules, engine, validator). Fits ChatGPT's 8,000-char cap.
-- **`gpt/knowledge/`** — four lesson files = 60 days, retrieved by day number.
-- **The Progress Card *is* the database.** No cross-chat memory exists, so the learner carries state in a ~15-line card they paste back each day — including an "About Me" block that makes day 40 feel like a friendship.
+- **Deterministic RAG.** The 60 lessons are a retrieval corpus, but retrieval is keyed on the *day
+  number*, not embedding similarity — the correct lesson is knowable, so I skipped vector search and
+  got 100% retrieval precision for free. Right-sizing the retrieval mechanism to the problem.
+- **Externalized memory.** A Custom GPT is stateless across chats, so the **Progress Card is the
+  database** — a ~15-line block the learner pastes back each session carrying day, streak, a "leech
+  list" of their recurring errors (spaced repetition), and an *About Me* block. The learner literally
+  carries their own state; that's what makes day 40 feel like a friendship, not session 40.
 
-## The validator
+## Prompt engineering: the real constraints
 
-The repeat-after-me check is where accent apps fail. Instead of "compare words," Sam
-buckets every attempt and corrects in only one case:
+- **8,000-character instruction cap.** My full prompt was ~13k chars and got rejected. I compressed to
+  **7,998** by cutting redundancy — not features — and moved the 60 lessons out of the prompt into the
+  retrieval corpus. Prompt budget is a real engineering constraint, not an afterthought.
+- **The validator is the hard part.** The repeat-after-me check is where accent apps fail. Instead of
+  "compare words," the tutor runs an explicit decision procedure and corrects in only one bucket:
 
-| Bucket | Action |
-|--------|--------|
-| **RIGHT** | Name the *specific* thing done right — never just "correct" |
-| **LIKELY MIS-HEARING** (dropped *the*, homophone, garbled name) | Treat as the app's fault; never correct |
-| **ONE REAL SLIP** | The *only* correction — point at that one word + a reason |
-| **MOSTLY LOST / froze** | Don't call it wrong; re-say slowly, split into halves |
+  | Bucket | Action |
+  |--------|--------|
+  | **RIGHT** | Name the *specific* thing done right — never just "correct" |
+  | **LIKELY MIS-HEARING** (dropped *the*, homophone, garbled name) | Treat as the app's fault; never correct |
+  | **ONE REAL SLIP** | The *only* correction — point at that one word + a reason |
+  | **MOSTLY LOST / froze** | Don't call it wrong; re-say slowly, split into halves |
 
-Tie-breaker: *when unsure, assume he was right — better to miss a real error than invent one.*
+  Tie-breaker: *when unsure, assume they were right — better to miss a real error than invent one.*
+
+## How I'd know it works (evals)
+
+Building the product is half the job; proving it behaves is the other half. I'd evaluate on two layers.
+
+**1. Outcome metrics — instrumented by the product itself.** The Progress Card already logs the
+numbers that matter, so the tool measures its own outcomes:
+- **Talk-time / session** (north star) — is the learner producing more language over time?
+- **Streak + return rate** — did the retention design (open loops, streak-freeze) actually work?
+- **Leech burn-down** — are recurring errors dropping out of the card week over week?
+
+**2. Behavioral evals — does the tutor obey its own rules?** Every hard rule is a testable assertion.
+I'd build a labeled set of `(target sentence, learner attempt)` pairs — each with a known correct
+bucket — and score the prompt as a classifier:
+
+| What I'd test | Metric | Why it matters |
+|---|---|---|
+| Validator bucketing | Bucket accuracy | Correctness of the core mechanic |
+| Accented / ASR-garbled inputs | **False-correction rate** | The guardrail metric — the whole design bet |
+| Recap corrections | ≤ 3, every time | Protects an anxious learner from overload |
+| Voice turns | Zero markdown | Anything formatted gets read aloud in voice mode |
+| No-card first run | Onboarding, not a lesson | First-run correctness |
+
+I'd run these as an **LLM-as-judge** eval over transcripts against that rubric — a pattern I've built
+a separate Custom GPT for. The buckets above aren't just prompt instructions — **they're the eval
+rubric.** Designing the behavior and designing the test for it are the same act.
 
 ## Try it · Build it
 
-**Try:** open **[Sam](https://chatgpt.com/g/g-6a62eb5bf3d48191a39c4bef1e67e20c)**, tap a starter, and use **voice mode on mobile** ~10 min/day. Save the card it gives you; paste it back tomorrow.
+**Try:** open **[Sam](https://chatgpt.com/g/g-6a62eb5bf3d48191a39c4bef1e67e20c)**, tap a starter, use **voice mode on mobile** ~10 min/day, and paste the card back tomorrow.
 
-**Build:** ChatGPT → *Create → Configure* → paste `gpt/instructions.txt`, upload `gpt/knowledge/`, set the avatar to `assets/avatar.png`, turn off Web Search / Image Gen / Code Interpreter. Full guide in [`docs/`](docs/).
+**Build:** ChatGPT → *Create → Configure* → paste `gpt/instructions.txt`, upload `gpt/knowledge/`, set the avatar, turn off Web Search / Image Gen / Code Interpreter. Field-by-field guide in [`docs/`](docs/).
+
+## What I'd do next
+
+- Ship the behavioral eval set as runnable fixtures (`(attempt → expected bucket)` pairs) so prompt changes are regression-tested, not vibe-checked.
+- Instrument a real retention cohort and check the north-star metric against the design bets.
+- Day-60 certificate; weekly-review session that replays the week's leeches.
 
 ## Honest limitations
 
-- **No pronunciation feedback** — structural, not a bug. Pair with ELSA for accent work.
-- **No push notifications** — the open loop mitigates it, but a real reminder would beat it.
-- **No social pressure** — an AI removes the panic of a human listener, so real people are still necessary.
+No pronunciation feedback (structural — pair with ELSA). No push notifications (the open loop
+mitigates it). No real social pressure — an AI removes the panic of a human listener, so real people
+are still necessary. I'd rather name these than pretend the product does more than it does.
 
 ---
 
-<sub>Designed and built by Ruthwik Arepelly · research → pedagogical design → build → deploy → verify. The GPT is the receipt; this repo is the thinking.</sub>
+<sub>Built by Ruthwik Arepelly — AI-native PM. Research → product design → prompt engineering → deploy → eval. The GPT is the receipt; this repo is the thinking.</sub>
