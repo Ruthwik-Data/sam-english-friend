@@ -121,8 +121,9 @@ numbers that matter, so the tool measures its own outcomes:
 - **Leech burn-down** — are recurring errors dropping out of the card week over week?
 
 **2. Behavioral evals — does the tutor obey its own rules?** Every hard rule is a testable assertion.
-I'd build a labeled set of `(target sentence, learner attempt)` pairs — each with a known correct
-bucket — and score the prompt as a classifier:
+I built a runnable eval for the hardest one — the validator — in [`evals/`](evals/): **29 labeled
+`(target, attempt)` cases** scored against the prompt as a 4-way classifier, with minimal pairs on the
+tricky boundary (a homophone like *two→to* must not be corrected; a real slip like *woke→wake* must be):
 
 | What I'd test | Metric | Why it matters |
 |---|---|---|
@@ -132,9 +133,10 @@ bucket — and score the prompt as a classifier:
 | Voice turns | Zero markdown | Anything formatted gets read aloud in voice mode |
 | No-card first run | Onboarding, not a lesson | First-run correctness |
 
-I'd run these as an **LLM-as-judge** eval over transcripts against that rubric — a pattern I've built
-a separate Custom GPT for. The buckets above aren't just prompt instructions — **they're the eval
-rubric.** Designing the behavior and designing the test for it are the same act.
+The harness ([`evals/run_eval.py`](evals/run_eval.py), stdlib-only) reports the number I'd hold the
+product to — **false-correction rate** (correcting a learner who was right) — plus a confusion matrix.
+The buckets above aren't just prompt instructions; **they're the eval rubric.** Designing the behavior
+and designing the test for it are the same act.
 
 ## Try it · Build it
 
@@ -144,7 +146,7 @@ rubric.** Designing the behavior and designing the test for it are the same act.
 
 ## What I'd do next
 
-- Ship the behavioral eval set as runnable fixtures (`(attempt → expected bucket)` pairs) so prompt changes are regression-tested, not vibe-checked.
+- Run the [eval set](evals/) against Sam's live model each time the prompt changes, and grow it past the validator into the recap and level-switch behaviors.
 - Instrument a real retention cohort and check the north-star metric against the design bets.
 - Day-60 certificate; weekly-review session that replays the week's leeches.
 
